@@ -1,0 +1,59 @@
+<script>
+  // ▼ 把你的 Google Apps Script 網址（https://script.google.com/.../exec）貼在下面引號裡面 ▼
+  const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycby-1K2SizH7wh99_rPoSKc1X9_SCoE0VERWI6VcQLQx3w0UoYna5pHLIzzQpAoKx693/exec";
+</script>
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>團購訂飲料系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-amber-50/60 min-h-screen text-slate-800">
+  <div class="max-w-2xl mx-auto px-4 py-6 space-y-6">
+    <!-- 標題列 -->
+    <header class="flex items-center justify-between bg-white p-4 rounded-2xl shadow-sm border border-amber-100">
+      <div>
+        <h1 class="text-xl font-bold text-slate-900">🧋 團購訂飲料</h1>
+        <p id="statusText" class="text-xs text-slate-500 mt-0.5">載入中...</p>
+      </div>
+      <button onclick="loadOrders()" class="px-3 py-1.5 text-sm font-medium bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-xl transition">
+        🔄 重新整理
+      </button>
+    </header>
+
+    <!-- 點餐表單 -->
+    <section class="bg-white p-5 rounded-2xl shadow-sm border border-amber-100">
+      <h2 class="text-base font-bold mb-4 text-slate-800">新增飲料</h2>
+      <form id="orderForm" class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">你的名字 *</label>
+            <input type="text" id="nameInput" required placeholder="例如：小明"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">價格 (元) *</label>
+            <input type="number" id="priceInput" required min="0" placeholder="例如：55"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">飲料名稱 *</label>
+          <input type="text" id="drinkInput" required placeholder="例如：珍珠紅茶拿鐵"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">甜度</label>
+            <select id="sweetnessInput"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm bg-white">
+              <option value="微糖">微糖 (3分)</option>
+              <option value="無糖">無糖</option>
+              <option value="一分糖">一分糖</option>
+              <option value="半糖">半糖 (5分)</option>
+              <option value="少糖">少糖 (7分)</option>
+              <option value="正常
