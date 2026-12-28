@@ -1,13 +1,13 @@
-<script>
-  // ▼ 把你的 Google Apps Script 網址（https://script.google.com/.../exec）貼在下面引號裡面 ▼
-  const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycby-1K2SizH7wh99_rPoSKc1X9_SCoE0VERWI6VcQLQx3w0UoYna5pHLIzzQpAoKx693/exec";
-</script>
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>團購訂飲料系統</title>
+  <title>團購訂飲料</title>
+  <script>
+    // ▼ 把你的 Google Apps Script 網址貼在下面雙引號裡面 ▼
+    const DEFAULT_GAS_URL = "";
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-amber-50/60 min-h-screen text-slate-800">
@@ -15,11 +15,11 @@
     <!-- 標題列 -->
     <header class="flex items-center justify-between bg-white p-4 rounded-2xl shadow-sm border border-amber-100">
       <div>
-        <h1 class="text-xl font-bold text-slate-900">🧋 團購訂飲料</h1>
+        <h1 class="text-xl font-bold text-slate-900">團購訂飲料</h1>
         <p id="statusText" class="text-xs text-slate-500 mt-0.5">載入中...</p>
       </div>
       <button onclick="loadOrders()" class="px-3 py-1.5 text-sm font-medium bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-xl transition">
-        🔄 重新整理
+        重新整理
       </button>
     </header>
 
@@ -56,4 +56,252 @@
               <option value="一分糖">一分糖</option>
               <option value="半糖">半糖 (5分)</option>
               <option value="少糖">少糖 (7分)</option>
-              <option value="正常
+              <option value="正常糖">正常糖</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">冰塊</label>
+            <select id="iceInput"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm bg-white">
+              <option value="微冰">微冰</option>
+              <option value="去冰">去冰</option>
+              <option value="完全去冰">完全去冰</option>
+              <option value="少冰">少冰</option>
+              <option value="正常冰">正常冰</option>
+              <option value="溫">溫</option>
+              <option value="熱">熱</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">備註（選填）</label>
+          <input type="text" id="noteInput" placeholder="例如：加波霸、不要吸管"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm" />
+        </div>
+
+        <button type="submit" id="submitBtn"
+          class="w-full py-2.5 bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-bold rounded-xl shadow-sm transition text-sm">
+          送出訂單
+        </button>
+      </form>
+    </section>
+
+    <!-- 統計總覽 -->
+    <section class="bg-white p-5 rounded-2xl shadow-sm border border-amber-100 space-y-4">
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <div class="bg-amber-50 p-3 rounded-xl">
+          <div class="text-xs text-slate-500">總杯數</div>
+          <div id="totalCups" class="text-xl font-extrabold text-amber-700 mt-0.5">0 杯</div>
+        </div>
+        <div class="bg-amber-50 p-3 rounded-xl">
+          <div class="text-xs text-slate-500">總金額</div>
+          <div id="totalPrice" class="text-xl font-extrabold text-slate-800 mt-0.5">$0</div>
+        </div>
+        <div class="bg-emerald-50 p-3 rounded-xl">
+          <div class="text-xs text-slate-500">已收 / 未收</div>
+          <div id="paidSummary" class="text-sm font-bold text-emerald-700 mt-1.5">$0 / $0</div>
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">品項統計（方便念給店員）</h3>
+        <div id="groupedList" class="space-y-1.5 text-sm text-slate-700">
+          <p class="text-slate-400 text-xs">目前還沒有訂單</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 個人明細 -->
+    <section class="bg-white p-5 rounded-2xl shadow-sm border border-amber-100">
+      <h2 class="text-base font-bold mb-3 text-slate-800">點餐明細</h2>
+      <div id="orderList" class="divide-y divide-slate-100">
+        <p class="text-slate-400 text-sm py-4 text-center">載入中...</p>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let orders = [];
+    const gasUrl = (DEFAULT_GAS_URL || "").trim();
+
+    function formatTime() {
+      return new Date().toLocaleString("zh-TW", { hour12: false });
+    }
+
+    async function loadOrders() {
+      const statusEl = document.getElementById("statusText");
+      if (!gasUrl.startsWith("https://")) {
+        statusEl.textContent = "目前為單機預覽模式（尚未填入試算表網址）";
+        orders = JSON.parse(localStorage.getItem("local_drink_orders") || "[]");
+        render();
+        return;
+      }
+
+      statusEl.textContent = "正在從 Google 試算表同步...";
+      try {
+        const res = await fetch(gasUrl);
+        const json = await res.json();
+        const rawList = Array.isArray(json) ? json : (json.data || json.orders || []);
+        orders = rawList.map((item, idx) => {
+          if (Array.isArray(item)) {
+            return {
+              id: String(item[0] || idx),
+              time: item[1] || "",
+              name: item[2] || "",
+              drink: item[3] || "",
+              sweetness: item[4] || "",
+              ice: item[5] || "",
+              price: Number(item[6]) || 0,
+              note: item[7] || "",
+              paid: item[8] === true || item[8] === "TRUE" || item[8] === "true" || item[8] === "已付款"
+            };
+          }
+          return {
+            id: String(item.id || item.ID || idx),
+            time: item.time || item["時間"] || "",
+            name: item.name || item["名字"] || "",
+            drink: item.drink || item["飲料名稱"] || "",
+            sweetness: item.sweetness || item["甜度"] || "",
+            ice: item.ice || item["冰塊"] || "",
+            price: Number(item.price ?? item["價格"]) || 0,
+            note: item.note || item["備註"] || "",
+            paid: item.paid === true || item.paid === "TRUE" || item.paid === "true" || item["已付款"] === true || item["已付款"] === "TRUE" || item["已付款"] === "已付款"
+          };
+        }).filter(o => o.name || o.drink);
+
+        statusEl.textContent = `已連線至 Google 試算表（共 ${orders.length} 筆）`;
+        render();
+      } catch (err) {
+        statusEl.textContent = "讀取失敗，請確認試算表權限或重新整理";
+      }
+    }
+
+    async function sendToGas(payload) {
+      if (!gasUrl.startsWith("https://")) {
+        localStorage.setItem("local_drink_orders", JSON.stringify(orders));
+        render();
+        return;
+      }
+      await fetch(gasUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      await loadOrders();
+    }
+
+    document.getElementById("orderForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("submitBtn");
+      btn.disabled = true;
+      btn.textContent = "送出中...";
+
+      const newOrder = {
+        action: "add",
+        id: "ORD-" + Date.now(),
+        time: formatTime(),
+        name: document.getElementById("nameInput").value.trim(),
+        drink: document.getElementById("drinkInput").value.trim(),
+        sweetness: document.getElementById("sweetnessInput").value,
+        ice: document.getElementById("iceInput").value,
+        price: Number(document.getElementById("priceInput").value) || 0,
+        note: document.getElementById("noteInput").value.trim(),
+        paid: false
+      };
+
+      try {
+        if (!gasUrl.startsWith("https://")) {
+          orders.push(newOrder);
+        }
+        await sendToGas(newOrder);
+        document.getElementById("drinkInput").value = "";
+        document.getElementById("priceInput").value = "";
+        document.getElementById("noteInput").value = "";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "送出訂單";
+      }
+    });
+
+    async function togglePaid(id) {
+      const target = orders.find(o => o.id === id);
+      if (!target) return;
+      target.paid = !target.paid;
+      render();
+      await sendToGas({ action: "togglePaid", id, paid: target.paid });
+    }
+
+    async function deleteOrder(id) {
+      if (!confirm("確定要刪除這筆飲料嗎？")) return;
+      orders = orders.filter(o => o.id !== id);
+      render();
+      await sendToGas({ action: "delete", id });
+    }
+
+    function render() {
+      const totalCups = orders.length;
+      const totalPrice = orders.reduce((sum, o) => sum + o.price, 0);
+      const paidPrice = orders.filter(o => o.paid).reduce((sum, o) => sum + o.price, 0);
+      const unpaidPrice = totalPrice - paidPrice;
+
+      document.getElementById("totalCups").textContent = `${totalCups} 杯`;
+      document.getElementById("totalPrice").textContent = `$${totalPrice}`;
+      document.getElementById("paidSummary").textContent = `$${paidPrice} / $${unpaidPrice}`;
+
+      const groupedEl = document.getElementById("groupedList");
+      if (orders.length === 0) {
+        groupedEl.innerHTML = `<p class="text-slate-400 text-xs">目前還沒有訂單</p>`;
+      } else {
+        const map = {};
+        orders.forEach(o => {
+          const key = `${o.drink}（${o.sweetness} / ${o.ice}${o.note ? " / " + o.note : ""}）`;
+          map[key] = (map[key] || 0) + 1;
+        });
+        groupedEl.innerHTML = Object.entries(map).map(([label, count]) => `
+          <div class="flex justify-between items-center bg-slate-50 px-3 py-1.5 rounded-lg">
+            <span>${label}</span>
+            <span class="font-bold text-amber-700">x ${count}</span>
+          </div>
+        `).join("");
+      }
+
+      const listEl = document.getElementById("orderList");
+      if (orders.length === 0) {
+        listEl.innerHTML = `<p class="text-slate-400 text-sm py-4 text-center">尚無點餐紀錄，快來當第一個！</p>`;
+        return;
+      }
+
+      listEl.innerHTML = orders.map(o => `
+        <div class="py-3 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-slate-900">${o.name}</span>
+              <span class="text-sm font-medium text-amber-800">${o.drink}</span>
+            </div>
+            <div class="text-xs text-slate-500 mt-0.5">
+              ${o.sweetness} · ${o.ice} ${o.note ? `· 備註：${o.note}` : ""}
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-bold text-slate-800">$${o.price}</span>
+            <button onclick="togglePaid('${o.id}')"
+              class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+                o.paid
+                  ? "bg-emerald-100 text-emerald-700"
+                  : "bg-rose-100 text-rose-700"
+              }">
+              ${o.paid ? "已付款" : "未付款"}
+            </button>
+            <button onclick="deleteOrder('${o.id}')" class="text-slate-400 hover:text-rose-500 text-xs px-1">
+              ✕
+            </button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    loadOrders();
+  </script>
+</body>
+</html>
